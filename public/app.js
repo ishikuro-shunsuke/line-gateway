@@ -144,12 +144,13 @@ async function openChat(c) {
   const list = el("div", { className: "messages" });
   const more = el("button", { className: "more", textContent: "以前のメッセージ" });
   const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+  const sendButton = el("button", { textContent: "送信" });
   const attach = el("button", { type: "button", className: "attach", title: "画像を送る", textContent: "📷" });
   attach.onclick = () => fileInput.click();
   const form = el("form", { className: "send" },
     attach, fileInput,
     el("textarea", { name: "text", rows: 2, required: true, placeholder: "メッセージを入力" }),
-    el("button", { textContent: "送信" }));
+    sendButton);
   $("#chat").replaceChildren(el("h2", { textContent: c.name }), more, list, form);
   const reload = async () => { list.replaceChildren(); await page(); list.lastElementChild?.scrollIntoView(); };
   fileInput.onchange = async () => {
@@ -178,7 +179,7 @@ async function openChat(c) {
   more.onclick = () => page(oldest);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const button = form.querySelector("button");
+    const button = sendButton; // querySelector("button") だと先頭の 📷 を取ってしまう
     button.disabled = true;
     button.textContent = "送信中…";
     try {
