@@ -231,6 +231,7 @@ function showScreen(on) {
 }
 
 $("#screenToggle").onclick = () => showScreen($("#screen").hidden);
+$("#screenClose").onclick = () => showScreen(false);
 $("#shot").onclick = (e) => {
   const r = e.target.getBoundingClientRect();
   const x = Math.round(((e.clientX - r.left) * 1280) / r.width);

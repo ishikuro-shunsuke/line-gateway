@@ -16,7 +16,7 @@ header b { color: var(--line); }
 #status.error { color: #d33; opacity: 1; }
 button { font: inherit; cursor: pointer; }
 
-#screen { padding: .5rem 1rem; border-bottom: 1px solid var(--rule); }
+#screen { padding: .5rem 1rem; border-bottom: 1px solid var(--rule); max-height: 75vh; overflow-y: auto; flex: none; }
 #shot { display: block; max-width: min(100%, 960px); margin: .5rem 0; cursor: crosshair; border: 1px solid var(--rule); }
 #login { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #login p { flex-basis: 100%; margin: 0; font-size: .85rem; }
