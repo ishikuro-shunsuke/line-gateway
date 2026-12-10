@@ -54,16 +54,19 @@ main { flex: 1; display: flex; min-height: 0; }
 .msg.mine { flex-direction: row-reverse; }
 .msg.mine .line { flex-direction: row-reverse; }
 
-.balloon { padding: .45rem .65rem; border-radius: .85rem; background: var(--other); color: var(--balloon-ink); max-width: min(80cqw, 100cqw - 7rem); box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+.balloon { padding: .45rem .65rem; border-radius: .85rem; background: var(--other); color: var(--balloon-ink); max-width: calc(100cqw - 9.5rem); box-shadow: 0 1px 1px rgba(0,0,0,.1); }
 .msg.mine .balloon { background: var(--mine); }
 .msg.other .balloon { border-top-left-radius: .2rem; }
 .msg.mine .balloon { border-top-right-radius: .2rem; }
 .balloon .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .balloon .text a { color: inherit; }
-.ogp { display: grid; gap: .1rem; width: min(18rem, 60cqw); margin-top: .3rem; color: rgba(255,255,255,.95); text-decoration: none; }
-.msg.mine .ogp { align-self: flex-end; text-align: right; }
-.ogp img { width: 100%; max-height: 10rem; object-fit: cover; border-radius: .6rem; margin-bottom: .15rem; }
-.ogp b, .ogp span, .ogp small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.ogp { display: grid; gap: .15rem; width: min(18rem, 60cqw); margin-top: .3rem; color: var(--balloon-ink); text-decoration: none; border-radius: .85rem; overflow: hidden; background: var(--other); box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+.msg.mine .ogp { align-self: flex-end; }
+.ogp img { width: 100%; max-height: 10rem; object-fit: cover; }
+.ogp b, .ogp span, .ogp small { padding: 0 .65rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ogp b { padding-top: .4rem; font-size: .9rem; }
+.ogp span { font-size: .8rem; opacity: .75; }
+.ogp small { padding-bottom: .45rem; font-size: .75rem; opacity: .6; -webkit-line-clamp: 1; }
 .ogp b { font-size: .85rem; }
 .ogp span { font-size: .78rem; opacity: .85; }
 .ogp small { font-size: .72rem; opacity: .75; -webkit-line-clamp: 1; }
