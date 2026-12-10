@@ -1,6 +1,6 @@
 // 公式 Windows 版 LINE を Xvfb の上で起動し、xdotool で操作する。座標は 1280x800 の Wine 仮想デスクトップで最大化した画面のもの
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync, openSync, closeSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { dir } from "./store.js";
@@ -69,7 +69,9 @@ export async function running() {
 /** Xvfb と LINE を起動する。メイン画面は待たない（ログイン画面のこともある）。 */
 export async function boot() {
   if (!xvfb || xvfb.exitCode !== null) {
+    // docker compose restart では /tmp が残る。前回のロックとソケットがあると Xvfb が起動しない
     rmSync("/tmp/.X99-lock", { force: true });
+    rmSync("/tmp/.X11-unix/X99", { force: true });
     xvfb = spawn("Xvfb", [":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], { stdio: "ignore" });
     for (let i = 0; i < 50 && (await run("xdpyinfo", []).then(() => false, () => true)); i++) await sleep(100);
   }
@@ -83,7 +85,10 @@ export async function boot() {
     // PC 版を使っている間はスマホに通知しない、を切る。同期のたびに起動するため
     writeFileSync(ini, readFileSync(ini, "utf8").replaceAll("disabled_mobile_alarm_while_using_pc=true", "disabled_mobile_alarm_while_using_pc=false"));
   }
-  spawn("wine", ["explorer", "/desktop=line,1280x800", join(lineDir, "bin/LineLauncher.exe")], { env, stdio: "ignore", detached: true }).unref();
+  // LINE が落ちたときの理由（unimplemented function、Unhandled exception など）を残す。起動のたびに上書きする
+  const log = openSync(join(dir, "wine.log"), "w", 0o600);
+  spawn("wine", ["explorer", "/desktop=line,1280x800", join(lineDir, "bin/LineLauncher.exe")], { env, stdio: ["ignore", log, log], detached: true }).unref();
+  closeSync(log);
   status.running = true;
 }
 

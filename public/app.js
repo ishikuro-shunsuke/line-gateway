@@ -145,6 +145,21 @@ async function openChat(c) {
   const more = el("button", { className: "more", textContent: "以前のメッセージ" });
   const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
   const sendButton = el("button", { textContent: "送信" });
+  // 送信中は入力欄とボタンを無効にし、入力欄に「送信中…」を出す。ボタンの文字は変えない（幅が動かないように）
+  const sending = async (fn, { clear = true } = {}) => {
+    const ta = form.text, kept = ta.value;
+    form.querySelectorAll("button, textarea").forEach((e) => (e.disabled = true));
+    ta.value = "送信中…";
+    try {
+      await fn(kept);
+      ta.value = clear ? "" : kept;
+    } catch (err) {
+      ta.value = kept;
+      alert(err.message);
+    } finally {
+      form.querySelectorAll("button, textarea").forEach((e) => (e.disabled = false));
+    }
+  };
   const attach = el("button", { type: "button", className: "attach", title: "画像を送る", textContent: "📷" });
   attach.onclick = () => fileInput.click();
   const form = el("form", { className: "send" },
@@ -156,19 +171,12 @@ async function openChat(c) {
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     if (!file) return;
-    attach.disabled = true;
-    attach.textContent = "送信中…";
-    try {
+    await sending(async () => {
       const res = await fetch(`/api/chats/${c.id}/image`, { method: "POST", headers: { "Content-Type": file.type || "image/jpeg" }, body: file });
       if (!res.ok) throw Error((await res.json().catch(() => ({})))?.error || res.statusText);
       await reload();
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      fileInput.value = "";
-      attach.disabled = false;
-      attach.textContent = "📷";
-    }
+    }, { clear: false }); // 画像の送信では書きかけの本文を消さない
+    fileInput.value = "";
   };
   const page = async (before) => {
     const rows = await api(`/api/chats/${c.id}/messages?limit=50${before ? "&before=" + before : ""}`);
@@ -179,21 +187,10 @@ async function openChat(c) {
   more.onclick = () => page(oldest);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const button = sendButton; // querySelector("button") だと先頭の 📷 を取ってしまう
-    button.disabled = true;
-    button.textContent = "送信中…";
-    try {
-      await api(`/api/chats/${c.id}/messages`, { text: form.text.value });
-      form.text.value = "";
-      list.replaceChildren();
-      await page();
-      list.lastElementChild?.scrollIntoView();
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      button.disabled = false;
-      button.textContent = "送信";
-    }
+    await sending(async (text) => {
+      await api(`/api/chats/${c.id}/messages`, { text });
+      await reload();
+    });
   };
   await page();
   list.lastElementChild?.scrollIntoView();
