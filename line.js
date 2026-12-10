@@ -83,7 +83,9 @@ export async function boot() {
   const ini = join(lineDir, "Data/LINE.ini");
   if (existsSync(ini)) {
     // PC 版を使っている間はスマホに通知しない、を切る。同期のたびに起動するため
-    writeFileSync(ini, readFileSync(ini, "utf8").replaceAll("disabled_mobile_alarm_while_using_pc=true", "disabled_mobile_alarm_while_using_pc=false"));
+    // 下書き（chat_temp_*）も消す。LINE が貼り付けた本文の描画中に落ちると下書きが残り、そのトークを開くたび（起動時を含む）に落ち続ける
+    writeFileSync(ini, readFileSync(ini, "utf8").replaceAll("disabled_mobile_alarm_while_using_pc=true", "disabled_mobile_alarm_while_using_pc=false")
+      .replace(/^.*\\chat_temp_(msg|reply|editing)_.*\r?\n/gm, ""));
   }
   // LINE が落ちたときの理由（unimplemented function、Unhandled exception など）を残す。起動のたびに上書きする
   const log = openSync(join(dir, "wine.log"), "w", 0o600);
@@ -125,6 +127,12 @@ async function pwFilled() {
 async function loginRejected() {
   const { stdout } = await run("import", ["-window", "root", "-crop", "300x26+388+507", "+repage", "-resize", "1x1", "-format", "%[fx:int((mean.r-mean.g)*255)]", "info:"]);
   return Number(stdout.trim()) > 7;
+}
+
+/** ログイン画面の LINE ロゴが描画済みか。ウィンドウの位置が数 px ずれるので、ロゴのあたりの範囲にロゴの緑があるかで見る。 */
+async function logoShown() {
+  const { stdout } = await run("convert", ["x:root", "-crop", "140x30+455+257", "+repage", "-fuzz", "8%", "-fill", "black", "+opaque", "#" + LOGO, "-format", "%[fx:mean.g]", "info:"]);
+  return Number(stdout.trim()) > 0.05;
 }
 
 async function typeLogin(email, password) {
@@ -174,11 +182,12 @@ async function start() {
       await settle();
       if ((await pixel(10, 600)) === NAVY) return; // 既に最大化済み（自動ログイン成功を含む）
       if ((await pixel(345, 600)) === NAVY) {
-        await click(1041, 207); // 最大化
+        // 最大化。トーク欄を畳んだ形（一覧だけの小さいウィンドウ）だと右側が壁紙になり、最大化ボタンの位置も違う
+        await click(...((await pixel(1070, 600)) === "FFFFFF" ? [1041, 207] : [661, 215]));
         await sleep(2000);
         await settle();
         if ((await pixel(10, 600)) === NAVY) return;
-      } else if (creds && !submitted && (await pixel(500, 275)) === LOGO) {
+      } else if (creds && !submitted && (await logoShown())) {
         // ログイン画面が描画された。保存済みの情報で一度だけ自動ログインする（起動途中の空振りを避ける）
         await typeLogin(creds.email, creds.password).catch(() => {});
         submitted = true;
