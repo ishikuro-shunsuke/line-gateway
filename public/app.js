@@ -93,7 +93,8 @@ function textBody(text) {
     card.append(el("b", { textContent: o.title }), el("span", { textContent: o.description }), el("small", { textContent: o.site }));
     card.hidden = false;
   }).catch(() => {});
-  return el("div", {}, box, card);
+  box.ogp = card; // 吹き出しの外（下）に置く
+  return box;
 }
 
 function bubble(m, showName) {
@@ -103,14 +104,9 @@ function bubble(m, showName) {
     bare ? content : el("div", { className: "balloon" }, content),
     el("time", { className: "t", textContent: hhmm(m.at) }));
   const row = el("div", { className: "msg " + (m.mine ? "mine" : "other") });
-  if (m.mine) {
-    row.append(line);
-  } else {
-    row.append(
-      avatarEl(`/api/avatar/person/${encodeURIComponent(m.senderId)}`, m.sender),
-      el("div", { className: "col" }, showName ? el("div", { className: "name", textContent: m.sender ?? "" }) : "", line),
-    );
-  }
+  const col = el("div", { className: "col" }, !m.mine && showName ? el("div", { className: "name", textContent: m.sender ?? "" }) : "", line, content.ogp ?? "");
+  if (m.mine) row.append(col);
+  else row.append(avatarEl(`/api/avatar/person/${encodeURIComponent(m.senderId)}`, m.sender), col);
   return row;
 }
 
