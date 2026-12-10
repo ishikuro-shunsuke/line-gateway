@@ -10,6 +10,8 @@
 
 ### 初回
 
+他の環境で一から動かす手順は [docs/setup.md](docs/setup.md) にまとめた。
+
 ```sh
 mkdir -m 700 -p ~/.local/share/line-gateway
 docker compose run --rm line sh setup.sh
