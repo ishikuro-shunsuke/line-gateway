@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { hkdfSync, createHmac, createHash, createCipheriv, randomBytes } from "node:crypto";
 
 process.env.LINE_DATA = mkdtempSync(join(tmpdir(), "line-gateway-obs-"));
-const { decryptMedia, isInternal, imageBytes } = await import("../obs.js");
+const { decryptMedia, isInternal, imageBytes, parseOgp } = await import("../obs.js");
 
 // obs.js の復号と対になる暗号化（テスト用）。HKDF→AES-256-CTR、HMAC は本体 or チャンクダイジェスト。
 function keysOf(km) {
@@ -47,4 +47,14 @@ test("送る画像：内部アドレスと画像以外を断る", async () => {
   await assert.rejects(imageBytes(Buffer.from("<svg/>").toString("base64")), /画像だけ/);
   await assert.rejects(imageBytes({ download_url: "http://example.com/a.png" }), /https/);
   await assert.rejects(imageBytes({ download_url: "https://localhost/a.png" }), /内部/);
+});
+
+test("parseOgp：og:* を優先し、相対 URL と文字参照を解決する", () => {
+  const html = `<html><head><title>T &amp; t</title>
+    <meta property="og:title" content="記事 &quot;A&quot;"><meta content='説明' name="description">
+    <meta property="og:image" content="/img/a.png"></head><body><meta property="og:title" content="本文側"></body></html>`;
+  assert.deepEqual(parseOgp(html, "https://example.com/post/1"), {
+    title: '記事 "A"', description: "説明", site: "example.com", image: "https://example.com/img/a.png",
+  });
+  assert.equal(parseOgp("<title>Only</title>", "https://example.com/").title, "Only");
 });

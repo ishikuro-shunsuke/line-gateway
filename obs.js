@@ -78,20 +78,69 @@ export const imageType = (b) =>
   : b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP" ? "webp"
   : null;
 
+/** 外部の URL を取る。内部アドレスには（リダイレクト先も）行かない。max バイトを超えたら打ち切る。 */
+export async function safeFetch(url, { max = 20 << 20, httpsOnly = false } = {}) {
+  let u = new URL(url);
+  for (let hop = 0; hop < 5; hop++) {
+    if (!(u.protocol === "https:" || (!httpsOnly && u.protocol === "http:"))) throw Error(httpsOnly ? "URL は https だけ" : "URL は http(s) だけ");
+    // ponytail: 解決と接続の間の DNS rebinding は防げない。要るなら解決済みアドレスへ直接つなぐ
+    if ((await lookup(u.hostname, { all: true })).some((a) => isInternal(a.address))) throw Error("内部アドレスには取りに行かない");
+    const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "user-agent": "Mozilla/5.0 (compatible; LineGatewayBot/1.0)" } });
+    const next = r.status >= 300 && r.status < 400 && r.headers.get("location");
+    if (next) { u = new URL(next, u); continue; }
+    if (!r.ok) throw Error(`取得できない（${r.status}）`);
+    const chunks = [];
+    let n = 0;
+    for await (const c of r.body ?? []) {
+      if ((n += c.length) > max) throw Error("大きすぎる");
+      chunks.push(c);
+    }
+    return { buf: Buffer.concat(chunks), type: r.headers.get("content-type") || "", url: u.href };
+  }
+  throw Error("リダイレクトが多すぎる");
+}
+
+const entity = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const unescape = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) =>
+    e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : entity[e.toLowerCase()] ?? m);
+
+/** HTML の head から OGP（無ければ twitter:* と title）を取り出す。 */
+export function parseOgp(html, base) {
+  html = html.split(/<\/head>/i)[0];
+  const meta = {};
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    const k = /\b(?:property|name)\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
+    const v = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    if (k && v && !(k in meta)) meta[k] = unescape(v[1] ?? v[2]).trim();
+  }
+  const image = meta["og:image"] || meta["og:image:url"] || meta["twitter:image"];
+  return {
+    title: meta["og:title"] || meta["twitter:title"] || unescape(/<title[^>]*>([^<]*)/i.exec(html)?.[1] || "").trim(),
+    description: meta["og:description"] || meta["twitter:description"] || meta.description || "",
+    site: meta["og:site_name"] || new URL(base).hostname,
+    image: image ? new URL(image, base).href : null,
+  };
+}
+
+/** ページを取って OGP を返す。文字コードは Content-Type か meta charset に従う。 */
+export async function fetchOgp(url) {
+  const r = await safeFetch(url, { max: 2 << 20 });
+  if (!/html/i.test(r.type)) return { title: "", description: "", site: new URL(r.url).hostname, image: null };
+  const head = r.buf.subarray(0, 4096).toString("latin1");
+  const charset = /charset=["']?([\w-]+)/i.exec(r.type)?.[1] || /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] || "utf-8";
+  let html;
+  try {
+    html = new TextDecoder(charset).decode(r.buf);
+  } catch {
+    html = r.buf.toString("utf8");
+  }
+  return parseOgp(html, r.url);
+}
+
 /** base64（data URL 可）か {download_url}（ChatGPT の file param）から画像のバイト列を得る。 */
 export async function imageBytes(img, max = 20 << 20) {
-  let buf;
-  if (typeof img === "string") buf = Buffer.from(img.replace(/^data:[^,]*,/, ""), "base64");
-  else {
-    const u = new URL(img.download_url);
-    if (u.protocol !== "https:") throw Error("画像の URL は https だけ");
-    // ponytail: 解決と接続の間の DNS rebinding は防げない。要るなら解決済みアドレスへ直接つなぐ
-    if ((await lookup(u.hostname, { all: true })).some((a) => isInternal(a.address))) throw Error("内部アドレスの画像は取りに行かない");
-    const r = await fetch(u, { redirect: "error" });
-    if (!r.ok) throw Error(`画像を取得できない（${r.status}）`);
-    if (Number(r.headers.get("content-length")) > max) throw Error("画像が大きすぎる");
-    buf = Buffer.from(await r.arrayBuffer());
-  }
+  const buf = typeof img === "string" ? Buffer.from(img.replace(/^data:[^,]*,/, ""), "base64") : (await safeFetch(img.download_url, { max, httpsOnly: true })).buf;
   if (buf.length > max) throw Error("画像が大きすぎる");
   if (!imageType(buf)) throw Error("JPEG・PNG・GIF・WebP の画像だけ送れる");
   return buf;

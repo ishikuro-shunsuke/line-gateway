@@ -66,7 +66,34 @@ function body(m) {
     return el("div", { className: "media" }, el("span", { className: "ico", textContent: ico }),
       el("span", { textContent: label + (meta.size ? " ・ " + size(meta.size) : "") }));
   }
-  return el("div", { className: "text", textContent: m.text });
+  return textBody(m.text);
+}
+
+// 本文中のリンクを開けるようにし、LINE と同じく最初のリンクだけプレビュー（OGP）を下に出す
+const URL_RE = /https?:\/\/[^\s<>"'（）「」『』【】、。]+/g;
+function textBody(text) {
+  const parts = [];
+  let at = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    parts.push(text.slice(at, m.index), el("a", { href: m[0], target: "_blank", rel: "noopener noreferrer", textContent: m[0] }));
+    at = m.index + m[0].length;
+  }
+  parts.push(text.slice(at));
+  const box = el("div", { className: "text" }, ...parts);
+  const first = text.match(URL_RE)?.[0];
+  if (!first) return box;
+  const card = el("a", { className: "ogp", href: first, target: "_blank", rel: "noopener noreferrer", hidden: true });
+  api(`/api/ogp?url=${encodeURIComponent(first)}`).then((o) => {
+    if (!o?.title) return;
+    if (o.image) {
+      const img = el("img", { alt: "", loading: "lazy", src: `/api/ogp/image?url=${encodeURIComponent(first)}` });
+      img.onerror = () => img.remove();
+      card.append(img);
+    }
+    card.append(el("b", { textContent: o.title }), el("span", { textContent: o.description }), el("small", { textContent: o.site }));
+    card.hidden = false;
+  }).catch(() => {});
+  return el("div", {}, box, card);
 }
 
 function bubble(m, showName) {

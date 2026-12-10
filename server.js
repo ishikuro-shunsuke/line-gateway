@@ -9,7 +9,7 @@ import { z } from "zod";
 import { dir, listChats, chatById, listMessages, avatarOf, messageById } from "./store.js";
 import * as line from "./line.js";
 import { importCurrent } from "./edb.js";
-import { fetchMedia, imageBytes, imageType } from "./obs.js";
+import { fetchMedia, imageBytes, imageType, fetchOgp, safeFetch } from "./obs.js";
 
 // LINE の公開 CDN から画像を取って /data/media にキャッシュして返す。外部先はこの 2 つだけ（SSRF 防止）
 const mediaDir = join(dir, "media");
@@ -150,6 +150,30 @@ web.get("/api/media/:id", async (req, res) => {
   if (r.meta.media === "file" && r.meta.name) res.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(r.meta.name)}`);
   res.sendFile(r.file); // Range に応える（Safari は動画再生に要る）
 });
+// リンクのプレビュー（OGP）。結果は /data/media/ogp-<sha1>.json にキャッシュする（取れなかったことも）
+const sha1 = (s) => createHash("sha1").update(s).digest("hex");
+async function ogpOf(url) {
+  const file = join(mediaDir, "ogp-" + sha1(url) + ".json");
+  if (!existsSync(file)) writeFileSync(file, JSON.stringify(await fetchOgp(url).catch(() => ({}))), { mode: 0o600 });
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+const pageUrl = z.string().url().max(2000);
+web.get("/api/ogp", async (req, res) => {
+  const o = await ogpOf(pageUrl.parse(req.query.url));
+  res.set("Cache-Control", "private, max-age=86400").json({ ...o, image: !!o.image });
+});
+// og:image の中継。任意の URL は受けず、キャッシュ済みページの og:image だけ返す
+web.get("/api/ogp/image", async (req, res) => {
+  const { image } = await ogpOf(pageUrl.parse(req.query.url));
+  if (!image) return res.sendStatus(404);
+  const file = join(mediaDir, "ogpimg-" + sha1(image));
+  if (!existsSync(file)) {
+    const r = await safeFetch(image, { max: 5 << 20 }).catch(() => null);
+    if (!r || !imageType(r.buf)) return res.sendStatus(404);
+    writeFileSync(file, r.buf, { mode: 0o600 });
+  }
+  res.set({ "Content-Type": "image/" + imageType(readFileSync(file)), "Cache-Control": "private, max-age=86400" }).sendFile(file);
+});
 web.use(express.static(new URL("./public/", import.meta.url).pathname));
 web.use((err, req, res, next) => {
   res.status(400).json({ error: err instanceof z.ZodError ? "入力内容を確認してください。" : err.message });
@@ -194,19 +218,21 @@ publicApi.post("/line/mcp", express.json({ limit: "30mb" }), async (req, res) =>
     "get_media",
     {
       description:
-        "Get the media of a message whose meta has hasMedia. Images come back as an image. Videos and files come back as a link to this gateway's web UI, which the user can open on their own devices",
+        "Get the media of a message whose meta has hasMedia. Images come back as an image plus a link; show the link to the user. Videos and files come back as a link to this gateway's web UI, which the user can open on their own devices",
       inputSchema: { message_id: id },
     },
     async ({ message_id }) => {
       const r = await loadMedia(message_id);
       if (!r) throw Error("このメッセージには取得できるメディアが無い");
+      const url = `${webBase}/api/media/${message_id}`;
       if (r.type.startsWith("image/")) {
         // 大きい画像はそのまま返すと重いので、長辺 1600px の JPEG にする
         const jpeg = execFileSync("convert", [r.type === "image/gif" ? "-[0]" : "-", "-resize", "1600x1600>", "-quality", "85", "jpeg:-"], { input: r.buf, maxBuffer: 1 << 26 });
-        return { content: [{ type: "image", data: jpeg.toString("base64"), mimeType: "image/jpeg" }] };
+        // ChatGPT は MCP の image を表示しないので、開けるリンクも付ける
+        return { content: [{ type: "image", data: jpeg.toString("base64"), mimeType: "image/jpeg" }, { type: "text", text: JSON.stringify({ url }) }] };
       }
       const { media, name, duration } = r.meta;
-      const info = { media, type: r.type, name, bytes: r.buf.length, duration, url: `${webBase}/api/media/${message_id}` };
+      const info = { media, type: r.type, name, bytes: r.buf.length, duration, url };
       return { content: [{ type: "text", text: JSON.stringify(info) }] };
     },
   );
