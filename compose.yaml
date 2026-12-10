@@ -1,0 +1,31 @@
+# 起動は docker compose up -d --build。前段の reverse proxy のドメインは .env の LINE_DOMAIN に書く。
+name: line-gateway
+
+services:
+  line:
+    build: .
+    image: line-gateway
+    container_name: line-gateway
+    working_dir: /app
+    command: node server.js
+    # /data に書くものをホストの持ち主 (uid 1000) のものにする
+    user: "1000:1000"
+    init: true
+    restart: unless-stopped
+    environment:
+      # 転送された接続はコンテナの eth0 に届くので、loopback だけに bind すると切れる
+      LINE_HOST: 0.0.0.0
+      LINE_DATA: /data
+      LINE_DOMAIN: ${LINE_DOMAIN:-}
+      TZ: Asia/Tokyo
+      LANG: ja_JP.UTF-8
+    volumes:
+      # 作業コピーをそのまま動かす。node_modules はホストで npm ci して入れる
+      - .:/app:ro
+      # Wine prefix（LINE のログインセッションを含む）、SQLite、mcp-token
+      - ${HOME}/.local/share/line-gateway:/data
+    ports:
+      # 画面と API。外向きは前段の reverse proxy が持つ
+      - "127.0.0.1:8793:8793"
+      # MCP (/line/mcp、Bearer)。外へ出すなら Tailscale Funnel などの転送先にする
+      - "127.0.0.1:8794:8794"

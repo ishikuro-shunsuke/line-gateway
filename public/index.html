@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#06c755" />
+    <title>LINE</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <b>LINE</b>
+      <span id="status"></span>
+      <button id="sync">同期</button>
+      <button id="screenToggle">画面</button>
+    </header>
+    <section id="screen" hidden>
+      <p>LINE の画面です。画像をクリックすると、その位置をクリックします。</p>
+      <div>
+        <button id="open">LINE を起動</button>
+      </div>
+      <img id="shot" alt="LINE の画面" />
+      <form id="login">
+        <p>ログイン画面が出ているときに、メールアドレスとパスワードを入力します。値は保存しません。</p>
+        <input name="email" type="email" placeholder="メールアドレス" autocomplete="off" required />
+        <input name="password" type="password" placeholder="パスワード" autocomplete="off" required />
+        <button>ログイン</button>
+      </form>
+    </section>
+    <main>
+      <aside id="chats"></aside>
+      <section id="chat">
+        <p class="empty">トークを選ぶと、ここにメッセージが表示されます。</p>
+      </section>
+    </main>
+  </body>
+</html>

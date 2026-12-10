@@ -1,0 +1,242 @@
+const $ = (s) => document.querySelector(s);
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  if (!res.ok) throw Error(data?.error || res.statusText);
+  return data;
+}
+
+let current = null;
+let oldest = null;
+
+const hhmm = (at) => at?.slice(11, 16) ?? "";
+const day = (at) => at?.slice(0, 10) ?? "";
+const dayLabel = (d) => {
+  const [y, m, dd] = d.split("-");
+  return `${y}/${Number(m)}/${Number(dd)}`;
+};
+const size = (n) => {
+  n = Number(n) || 0;
+  return n > 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+};
+const dur = (ms) => {
+  const s = Math.round((Number(ms) || 0) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+// 送信者ごとに色を散らしてアバターのフォールバックに使う
+const hue = (s) => [...(s || "?")].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+function avatarEl(src, label) {
+  const img = el("img", { className: "avatar", alt: "", loading: "lazy", src });
+  const fb = el("span", { className: "avatar fb", textContent: (label || "?").slice(0, 1) });
+  fb.style.background = `hsl(${hue(label)} 45% 55%)`;
+  fb.hidden = true;
+  img.onerror = () => { img.hidden = true; fb.hidden = false; };
+  return el("span", { className: "avatar-wrap" }, img, fb);
+}
+
+// メッセージ本文（種別ごと）
+function body(m) {
+  const meta = m.meta ? JSON.parse(m.meta) : null;
+  if (m.ctype === 7 && meta?.sticker)
+    return el("img", { className: "sticker", alt: "スタンプ", loading: "lazy", src: `/api/sticker/${meta.sticker}` });
+  if (meta?.media) {
+    const url = `/api/media/${m.id}`;
+    if (meta.hasMedia && meta.media === "image")
+      return el("a", { className: "photo", href: url, target: "_blank" }, el("img", { alt: "画像", loading: "lazy", src: url }));
+    if (meta.hasMedia && meta.media === "video")
+      return el("video", { className: "photo", controls: true, preload: "metadata", src: url });
+    if (meta.hasMedia && meta.media === "file")
+      return el("a", { className: "media", href: url, download: meta.name || "" },
+        el("span", { className: "ico", textContent: "📄" }),
+        el("span", { textContent: `${meta.name || "ファイル"}${meta.size ? " ・ " + size(meta.size) : ""}` }));
+    // 鍵が無い等で取得できないメディアはラベル
+    const ico = meta.media === "video" ? "▶" : meta.media === "file" ? "📄" : "🖼";
+    const label = meta.media === "video" ? `動画${meta.duration ? " " + dur(meta.duration) : ""}` : meta.media === "file" ? meta.name || "ファイル" : "画像";
+    return el("div", { className: "media" }, el("span", { className: "ico", textContent: ico }),
+      el("span", { textContent: label + (meta.size ? " ・ " + size(meta.size) : "") }));
+  }
+  return el("div", { className: "text", textContent: m.text });
+}
+
+function bubble(m, showName) {
+  const content = body(m);
+  const bare = content.classList?.contains("sticker") || content.classList?.contains("photo") || content.tagName === "VIDEO";
+  const line = el("div", { className: "line" },
+    bare ? content : el("div", { className: "balloon" }, content),
+    el("time", { className: "t", textContent: hhmm(m.at) }));
+  const row = el("div", { className: "msg " + (m.mine ? "mine" : "other") });
+  if (m.mine) {
+    row.append(line);
+  } else {
+    row.append(
+      avatarEl(`/api/avatar/person/${encodeURIComponent(m.senderId)}`, m.sender),
+      el("div", { className: "col" }, showName ? el("div", { className: "name", textContent: m.sender ?? "" }) : "", line),
+    );
+  }
+  return row;
+}
+
+function render(rows, group, into) {
+  // rows は新しい順。古い順に並べ、日付の変わり目に区切りを入れる
+  const out = [];
+  let prevDay = null;
+  for (const m of rows.slice().reverse()) {
+    const d = day(m.at);
+    if (d !== prevDay) out.push(el("div", { className: "daydiv" }, el("span", { textContent: dayLabel(d) })));
+    out.push(bubble(m, group));
+    prevDay = d;
+  }
+  return out;
+}
+
+async function loadChats() {
+  const chats = await api("/api/chats");
+  $("#chats").replaceChildren(
+    ...chats.map((c) => {
+      const b = el("button", { className: c.id === current?.id ? "active" : "" },
+        avatarEl(`/api/avatar/chat/${c.id}`, c.name),
+        el("span", { className: "name", textContent: c.name }),
+        el("span", { className: "time", textContent: hhmm(c.lastAt) }),
+        el("span", { className: "last", textContent: c.lastText ?? "" }));
+      b.onclick = () => openChat(c);
+      return b;
+    }),
+  );
+}
+
+async function openChat(c) {
+  current = c;
+  const group = c.kind === "group";
+  const list = el("div", { className: "messages" });
+  const more = el("button", { className: "more", textContent: "以前のメッセージ" });
+  const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+  const attach = el("button", { type: "button", className: "attach", title: "画像を送る", textContent: "📷" });
+  attach.onclick = () => fileInput.click();
+  const form = el("form", { className: "send" },
+    attach, fileInput,
+    el("textarea", { name: "text", rows: 2, required: true, placeholder: "メッセージを入力" }),
+    el("button", { textContent: "送信" }));
+  $("#chat").replaceChildren(el("h2", { textContent: c.name }), more, list, form);
+  const reload = async () => { list.replaceChildren(); await page(); list.lastElementChild?.scrollIntoView(); };
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    attach.disabled = true;
+    attach.textContent = "送信中…";
+    try {
+      const res = await fetch(`/api/chats/${c.id}/image`, { method: "POST", headers: { "Content-Type": file.type || "image/jpeg" }, body: file });
+      if (!res.ok) throw Error((await res.json().catch(() => ({})))?.error || res.statusText);
+      await reload();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      fileInput.value = "";
+      attach.disabled = false;
+      attach.textContent = "📷";
+    }
+  };
+  const page = async (before) => {
+    const rows = await api(`/api/chats/${c.id}/messages?limit=50${before ? "&before=" + before : ""}`);
+    if (rows.length) oldest = rows.at(-1).id;
+    more.hidden = rows.length < 50;
+    list.prepend(...render(rows, group, list));
+  };
+  more.onclick = () => page(oldest);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    button.textContent = "送信中…";
+    try {
+      await api(`/api/chats/${c.id}/messages`, { text: form.text.value });
+      form.text.value = "";
+      list.replaceChildren();
+      await page();
+      list.lastElementChild?.scrollIntoView();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "送信";
+    }
+  };
+  await page();
+  list.lastElementChild?.scrollIntoView();
+  location.hash = "c" + c.id;
+  loadChats();
+}
+
+// #c<id> でトークを直接開く
+async function openFromHash() {
+  const m = location.hash.match(/^#c(\d+)$/);
+  if (!m || current?.id === Number(m[1])) return;
+  const c = (await api("/api/chats")).find((x) => x.id === Number(m[1]));
+  if (c) openChat(c);
+}
+addEventListener("hashchange", openFromHash);
+
+async function refreshStatus() {
+  const s = await api("/api/status");
+  $("#status").textContent = [
+    s.running ? "LINE 起動中" : "LINE 停止中",
+    s.busy && `${s.busy} 中…`,
+    s.lastSync && `最終同期 ${new Date(s.lastSync).toLocaleString("ja-JP")}`,
+    s.error && `エラー: ${s.error}`,
+  ].filter(Boolean).join(" ・ ");
+  $("#status").className = s.error ? "error" : "";
+}
+
+let shotTimer;
+function showScreen(on) {
+  $("#screen").hidden = !on;
+  clearInterval(shotTimer);
+  if (!on) return;
+  const tick = () => ($("#shot").src = "/api/screen?t=" + Date.now());
+  tick();
+  shotTimer = setInterval(tick, 2000);
+}
+
+$("#screenToggle").onclick = () => showScreen($("#screen").hidden);
+$("#shot").onclick = (e) => {
+  const r = e.target.getBoundingClientRect();
+  const x = Math.round(((e.clientX - r.left) * 1280) / r.width);
+  const y = Math.round(((e.clientY - r.top) * 800) / r.height);
+  api("/api/click", { x, y }).catch((err) => alert(err.message));
+};
+$("#open").onclick = () => api("/api/open", {}).catch((err) => alert(err.message));
+$("#login").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api("/api/login", { email: f.email.value, password: f.password.value });
+    f.reset();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+$("#sync").onclick = async () => {
+  $("#sync").disabled = true;
+  try {
+    await api("/api/sync", {});
+    await loadChats();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    $("#sync").disabled = false;
+  }
+};
+
+loadChats().then(openFromHash);
+refreshStatus();
+setInterval(refreshStatus, 5000);
