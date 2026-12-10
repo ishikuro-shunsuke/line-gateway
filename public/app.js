@@ -223,6 +223,7 @@ async function refreshStatus() {
 let shotTimer;
 function showScreen(on) {
   $("#screen").hidden = !on;
+  $("#screenToggle").textContent = on ? "閉じる" : "画面";
   clearInterval(shotTimer);
   if (!on) return;
   const tick = () => ($("#shot").src = "/api/screen?t=" + Date.now());
@@ -231,7 +232,6 @@ function showScreen(on) {
 }
 
 $("#screenToggle").onclick = () => showScreen($("#screen").hidden);
-$("#screenClose").onclick = () => showScreen(false);
 $("#shot").onclick = (e) => {
   const r = e.target.getBoundingClientRect();
   const x = Math.round(((e.clientX - r.left) * 1280) / r.width);
