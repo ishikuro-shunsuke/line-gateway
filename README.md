@@ -57,6 +57,7 @@ LINE のメッセージ DB（`…/Data/db/qw<hex>.edb`）は wxSQLite3 / sqlite3
 LINE 風の吹き出しで表示する。自分は右寄せ（緑）、相手は左寄せ（白、アバター付き）。グループでは相手の名前を吹き出しの上に出す。日付の変わり目に区切りを入れる。`#c<トーク id>` でトークを直接開ける。
 
 - **アバター・スタンプ**：LINE の公開 CDN から取って `/data/media` にキャッシュして中継する（`/api/avatar/*`、`/api/sticker/:id`）。外部先は `obs.line-scdn.net`（アバター）と `stickershop.line-scdn.net`（スタンプ）だけに限る。アバターの画像パスは人物・グループ・自分のプロフィールから取る。
+- **リンク**：本文の URL はリンクにし、LINE と同じく最初のリンクだけ OGP のプレビューを下に出す（`GET /api/ogp?url=`、`/api/ogp/image?url=`）。LINE の DB にもプレビュー（`_message._urlPreview`）はあるが、PC 版の画面に表示したメッセージの分しか取られていないので、ゲートウェイがリンク先を取りに行く。内部アドレス（プライベート・ループバック・Tailscale）には、リダイレクト先も含めて行かない。結果は `/data/media` にキャッシュする。
 - **画像・動画・ファイル**：実物を表示・再生・ダウンロードできる（`GET /api/media/:id`、`obs.js`）。本体は LINE の obs サーバに E2EE で置かれているので、`_setting` の obs トークンで `obs.line-apps.com` から取得し、メッセージごとの `keyMaterial` で復号して（HKDF-SHA256 → AES-256-CTR＋HMAC 検証。動画はチャンク HMAC）`/data/media` にキャッシュする。obs の鍵（oid/sid/keyMaterial）はクライアントや MCP には返さない（`media` フラグだけ）。サーバ側で期限切れ・削除された古いメディアは取得できない。方式は evex-dev/linejs を参考にした。ローカルの `.eimg`（暗号化サムネイル・静的鍵）は使わない。
 
 ## API
