@@ -301,6 +301,13 @@ export function sync(importCurrent) {
   });
 }
 
+/** 貼り付けたあとに LINE が落ちていたら、送っていないことと理由を返す。 */
+async function assertAlive() {
+  if (await running()) return;
+  status.running = false;
+  throw Error("貼り付けた途中で LINE が落ちた。送っていない。🙏 など一部の絵文字で落ちる既知の問題（LINE は次の同期で起動し直す）");
+}
+
 /** 名前で検索してトークを開き、取り違え防止にトーク名を照合する。合わなければ投げる。 */
 async function openByName(chatName) {
   await start();
@@ -329,6 +336,7 @@ export function send(chatName, text, importCurrent) {
     await sleep(300);
     // 読み直すと改行が \r\r\n になるので \r は比べない
     const typed = (await getClipboard()).replaceAll("\r", "");
+    await assertAlive();
     if (typed !== text.replaceAll("\r", "")) {
       await x("key", "ctrl+a", "Delete");
       await leaveChat();
@@ -351,6 +359,7 @@ export function sendImage(chatName, imagePath, importCurrent) {
     await click(800, 710); // 入力欄
     await x("key", "ctrl+v");
     await sleep(3000); // 添付のプレビューが出るのを待つ
+    await assertAlive();
     await x("key", "Return"); // 送信
     await sleep(3000);
     rmSync(png, { force: true });
