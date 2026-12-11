@@ -305,7 +305,7 @@ export function sync(importCurrent) {
 async function assertAlive() {
   if (await running()) return;
   status.running = false;
-  throw Error("貼り付けた途中で LINE が落ちた。送っていない。🙏 など一部の絵文字で落ちる既知の問題（LINE は次の同期で起動し直す）");
+  throw Error("貼り付けた途中で LINE が落ちた。送っていない（LINE は次の同期で起動し直す）");
 }
 
 /** 名前で検索してトークを開き、取り違え防止にトーク名を照合する。合わなければ投げる。 */
@@ -340,7 +340,12 @@ export function send(chatName, text, importCurrent) {
     if (typed !== text.replaceAll("\r", "")) {
       await x("key", "ctrl+a", "Delete");
       await leaveChat();
-      throw Error("入力欄の中身が本文と違ったので送らなかった");
+      // どこが違ったかを返す（最初に食い違う位置の前後と、その文字のコードポイント）
+      const want = [...text.replaceAll("\r", "")], got = [...typed];
+      let k = 0;
+      while (k < want.length && want[k] === got[k]) k++;
+      const cp = (c) => (c === undefined ? "なし" : "U+" + c.codePointAt(0).toString(16).toUpperCase());
+      throw Error(`入力欄の中身が本文と違ったので送らなかった（${k + 1} 文字目：本文 ${cp(want[k])}／入力欄 ${cp(got[k])}、長さ ${want.length}／${got.length}、入力欄「${got.slice(Math.max(0, k - 5), k + 5).join("")}」）`);
     }
     await x("key", "End", "Return");
     await sleep(2000);

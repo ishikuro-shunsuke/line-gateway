@@ -10,7 +10,7 @@ RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-in
  && mkdir -pm755 /etc/apt/keyrings && curl -fsSL https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq.gpg \
  && echo "deb [signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/debian trixie main" > /etc/apt/sources.list.d/winehq.list \
  && apt-get update && apt-get install -y --install-recommends winehq-stable \
- && apt-get install -y --no-install-recommends xvfb x11-utils xdotool imagemagick fonts-noto-cjk fonts-noto-color-emoji \
+ && apt-get install -y --no-install-recommends xvfb x11-utils xdotool imagemagick fonts-noto-cjk fonts-symbola \
     fontconfig cabextract gcc-mingw-w64-x86-64 python3 procps libssl3 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=scanbuild /usr/local/bin/edb-scan /usr/local/bin/edb-scan
