@@ -99,7 +99,9 @@ export async function boot() {
 async function settle() {
   const wid = (await run("xdotool", ["search", "--name", "^LINE$"]).catch(() => ({ stdout: "" }))).stdout.trim().split(/\s+/).at(-1);
   if (!wid) return;
-  await run("xdotool", ["windowactivate", "--sync", wid, "windowraise", wid, "windowmove", wid, "0", "0"]).catch(() => {});
+  // WM が無いので windowactivate は失敗する。キーボードのフォーカスは windowfocus で LINE に移す（トレイなどに取られると貼り付けが効かない）
+  await run("xdotool", ["windowfocus", "--sync", wid]).catch(() => {});
+  await run("xdotool", ["windowraise", wid, "windowmove", wid, "0", "0"]).catch(() => {});
 }
 
 const credsFile = join(dir, "line-login");
@@ -312,10 +314,20 @@ async function assertAlive() {
 async function openByName(chatName) {
   await start();
   await openChats();
-  await setClipboard(chatName);
-  await click(200, 82);
-  await x("key", "ctrl+a", "ctrl+v");
-  await sleep(2000);
+  // 貼り付けが効かずに絞り込み前の先頭を開いたことがあるので、検索欄を読み直して合うまで貼り直す
+  let typed;
+  for (let i = 0; i < 3 && typed !== chatName; i++) {
+    await setClipboard(chatName);
+    await click(200, 82);
+    await x("key", "ctrl+a", "ctrl+v");
+    await sleep(500);
+    await setClipboard("");
+    await x("key", "ctrl+a", "ctrl+c");
+    await sleep(300);
+    typed = await getClipboard();
+  }
+  if (typed !== chatName) throw Error(`検索欄に「${chatName}」を入れられなかった（検索欄「${typed}」）。送っていない`);
+  await sleep(1500);
   await click(220, 157); // 検索結果の先頭
   await sleep(1500);
   const before = await exportCurrent(); // 既定ファイル名からトーク名を読んで照合する
