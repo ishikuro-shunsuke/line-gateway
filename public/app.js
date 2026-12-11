@@ -131,7 +131,8 @@ async function loadChats() {
         avatarEl(`/api/avatar/chat/${c.id}`, c.name),
         el("span", { className: "name", textContent: c.name }),
         el("span", { className: "time", textContent: hhmm(c.lastAt) }),
-        el("span", { className: "last", textContent: c.lastText ?? "" }));
+        el("span", { className: "last", textContent: c.lastText ?? "" }),
+        c.unread ? el("span", { className: "unread", textContent: c.unread > 999 ? "999+" : c.unread }) : "");
       b.onclick = () => openChat(c);
       return b;
     }),
