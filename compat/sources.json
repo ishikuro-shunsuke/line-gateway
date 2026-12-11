@@ -35,6 +35,11 @@
       "name": "dxgi.dll",
       "url": "https://msdl.microsoft.com/download/symbols/dxgi.dll/B87170A813d000/dxgi.dll",
       "sha256": "3e864602492a81e34859f71cd8714b1e0722922b7777b48c6444ddb9062fb5f4"
+    },
+    {
+      "name": "winmm.dll",
+      "url": "https://msdl.microsoft.com/download/symbols/winmm.dll/4CA1616E36000/winmm.dll",
+      "sha256": "7aa646b2bd1f2d8714225d303bb1a38bb2b2faef62285a52eea567485ca6960b"
     }
   ],
   "msdelta": {

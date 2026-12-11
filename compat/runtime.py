@@ -122,6 +122,9 @@ def check_sources(runtime):
 
 
 def apply(runtime, prefix):
+    # 後から sources.json に足した DLL も取ってくる（揃っていれば何もしない）
+    for item in SOURCES["modules"]:
+        download(item, runtime / item["name"])
     check_sources(runtime)
     system32 = prefix / "drive_c/windows/system32"
     if not system32.is_dir() or not system32.resolve().is_relative_to(prefix.resolve()):

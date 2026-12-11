@@ -20,6 +20,7 @@ const env = {
   QT_QPA_PLATFORM: "windows",
 };
 const NAVY = "202A43"; // サイドバーの色。メイン画面が出ているかの判定に使う
+const SIDEBAR = [NAVY, "2A334A"]; // 最大化していないメイン画面のサイドバー（トーク欄を畳んだ形は 2A334A）
 const DIALOG = "808080"; // Wine の保存ダイアログのタイトルバー
 const LOGO = "07B53B"; // ログイン画面中央の LINE ロゴ（緑）。ログイン画面が描画済みかの判定に使う
 
@@ -110,6 +111,16 @@ function loadCreds() {
     return null;
   }
 }
+/** 見えている LINE のウィンドウの位置と大きさ。無ければ null。
+ * xdotool getwindowgeometry は Wine の仮想デスクトップの下だと位置を倍にして返すので xwininfo で測る。 */
+async function lineWindow() {
+  const wid = (await run("xdotool", ["search", "--onlyvisible", "--name", "^LINE$"]).catch(() => ({ stdout: "" }))).stdout.trim().split(/\s+/).at(-1);
+  if (!wid) return null;
+  const { stdout } = await run("xwininfo", ["-id", wid]);
+  const n = (k) => Number(new RegExp(k + ":\\s+(-?\\d+)").exec(stdout)[1]);
+  return { x: n("Absolute upper-left X"), y: n("Absolute upper-left Y"), w: n("Width"), h: n("Height") };
+}
+
 /** ログイン情報を 0600 で保存する。自動ログインに使う。 */
 export function saveCreds(email, password) {
   writeFileSync(credsFile, JSON.stringify({ email, password }), { mode: 0o600 });
@@ -181,9 +192,13 @@ async function start() {
     for (let i = 0; i < (creds ? 180 : 90); i++) {
       await settle();
       if ((await pixel(10, 600)) === NAVY) return; // 既に最大化済み（自動ログイン成功を含む）
-      if ((await pixel(345, 600)) === NAVY) {
-        // 最大化。トーク欄を畳んだ形（一覧だけの小さいウィンドウ）だと右側が壁紙になり、最大化ボタンの位置も違う
-        await click(...((await pixel(1070, 600)) === "FFFFFF" ? [1041, 207] : [661, 215]));
+      const win = await lineWindow();
+      if (!win) {
+        // LINE の自動ログインで起動したときはウィンドウを出さずトレイに入ることがある。トレイのアイコンをダブルクリックして出す
+        if (i % 15 === 14) await x("mousemove", 13, 39, "click", "--repeat", 2, "--delay", 120, 1);
+      } else if (SIDEBAR.includes(await pixel(win.x + 20, win.y + win.h - 100))) {
+        // 最大化していないメイン画面。位置と大きさは前回の形（トーク欄を畳んだ形など）で変わるので、最大化ボタンは右上からの位置で押す
+        await click(win.x + win.w - 41, win.y + 23);
         await sleep(2000);
         await settle();
         if ((await pixel(10, 600)) === NAVY) return;
