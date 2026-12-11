@@ -74,6 +74,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .ogp small { font-size: .72rem; opacity: .75; -webkit-line-clamp: 1; }
 .msg.mine .col { margin-left: auto; }
 
+.msg.mine .t { text-align: right; }
 .t { font-size: .65rem; color: rgba(255,255,255,.85); white-space: nowrap; margin-bottom: .1rem; }
 
 .sticker { max-width: 9rem; max-height: 9rem; }

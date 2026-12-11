@@ -185,6 +185,21 @@ function importPlain(buf) {
     };
 
     const unread = new Map(db.prepare("SELECT _id i, _unreadCount u FROM _chat").all().map((r) => [r.i, r.u ?? 0]));
+    // 既読：_chat._memberHistory に相手ごとの「どこまで読んだか」（type 55 = NOTIFIED_READ_MESSAGE、param3 = 読んだ最後のメッセージ _id）がある。
+    // 自分のメッセージの既読数 = その _id 以上まで読んだ相手の数。グループは今のメンバー（_groupChat._extra の memberMids）だけ数える
+    const members = new Map(db.prepare("SELECT _chatMid m, _extra x FROM _groupChat").all().map((r) => [r.m, parse(r.x).groupExtra?.memberMids]));
+    const readUpTo = new Map(); // chat -> [読んだ最後の _id (BigInt)]
+    for (const r of db.prepare("SELECT _id i, _memberHistory h FROM _chat WHERE _memberHistory <> ''").all()) {
+      const ups = [];
+      for (const [mid, events] of Object.entries(parse(r.h))) {
+        if (mid === me || (members.get(r.i) && !(mid in members.get(r.i)))) continue;
+        let up = -1n;
+        for (const e of Array.isArray(events) ? events : []) if (e.type === 55 && /^\d+$/.test(e.param3 ?? "")) up = BigInt(e.param3) > up ? BigInt(e.param3) : up;
+        if (up >= 0n) ups.push(up);
+      }
+      readUpTo.set(r.i, ups);
+    }
+    const readBy = (chat, id) => (/^\d+$/.test(id) ? (readUpTo.get(chat) ?? []).filter((up) => up >= BigInt(id)).length : 0);
     const chats = new Map();
     const messages = [];
     for (const m of db.prepare("SELECT _from f, _chatId c, _createdTime t, _text x, _contentType ct, _contentMetadata md, _contentInfo ci, _id id FROM _message").all()) {
@@ -203,6 +218,7 @@ function importPlain(buf) {
         text,
         meta,
         key: m.id,
+        read: mine && m.c !== me ? readBy(m.c, String(m.id)) : null,
       });
     }
     return importAll({ chats: [...chats.values()], people, messages });

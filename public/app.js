@@ -102,7 +102,9 @@ function bubble(m, showName) {
   const bare = content.classList?.contains("sticker") || content.classList?.contains("photo") || content.tagName === "VIDEO";
   const line = el("div", { className: "line" },
     bare ? content : el("div", { className: "balloon" }, content),
-    el("time", { className: "t", textContent: hhmm(m.at) }));
+    el("div", { className: "t" },
+      m.mine && m.read ? el("div", { textContent: showName ? `既読 ${m.read}` : "既読" }) : "",
+      el("time", { textContent: hhmm(m.at) })));
   const row = el("div", { className: "msg " + (m.mine ? "mine" : "other") });
   const col = el("div", { className: "col" }, !m.mine && showName ? el("div", { className: "name", textContent: m.sender ?? "" }) : "", line, content.ogp ?? "");
   if (m.mine) row.append(col);
@@ -141,6 +143,8 @@ async function loadChats() {
 
 async function openChat(c) {
   current = c;
+  // Web で開いたら LINE でも既読にする（LINE のトークを開いて閉じる。終わったら一覧の未読数を更新）
+  if (c.unread) api(`/api/chats/${c.id}/read`, {}).then(loadChats, () => {});
   const group = c.kind === "group";
   const list = el("div", { className: "messages" });
   const more = el("button", { className: "more", textContent: "以前のメッセージ" });

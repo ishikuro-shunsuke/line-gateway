@@ -17,8 +17,10 @@ CREATE TABLE IF NOT EXISTS messages(
  ctype INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL, meta TEXT, key TEXT NOT NULL UNIQUE);
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat, at, id);`);
 if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name='unread'").get()) db.exec("ALTER TABLE chats ADD COLUMN unread INTEGER");
+// 自分のメッセージを読んだ相手の数（1:1 は 0/1）。同期のたびに更新する
+if (!db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name='read'").get()) db.exec("ALTER TABLE messages ADD COLUMN read INTEGER");
 
-/** 取り込み。{chats:[{name,avatar,kind,unread}], people:[{mid,name,avatar}], messages:[{chat,at,sender,senderId,mine,ctype,text,meta,key}]}。増えたメッセージ数を返す。 */
+/** 取り込み。{chats:[{name,avatar,kind,unread}], people:[{mid,name,avatar}], messages:[{chat,at,sender,senderId,mine,ctype,text,meta,key,read}]}。増えたメッセージ数を返す。 */
 export function importAll({ chats = [], people = [], messages = [] }) {
   // null で既存の avatar/kind/name を上書きしない（メッセージ経由の暗黙作成で消さないため）
   const upChat = db.prepare(
@@ -28,8 +30,9 @@ export function importAll({ chats = [], people = [], messages = [] }) {
     "INSERT INTO people(mid,name,avatar) VALUES(?,?,?) ON CONFLICT(mid) DO UPDATE SET name=COALESCE(excluded.name, people.name), avatar=COALESCE(excluded.avatar, people.avatar)",
   );
   const insert = db.prepare(
-    "INSERT INTO messages(chat,at,sender,sender_id,mine,ctype,text,meta,key) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO NOTHING",
+    "INSERT INTO messages(chat,at,sender,sender_id,mine,ctype,text,meta,key,read) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO NOTHING",
   );
+  const setRead = db.prepare("UPDATE messages SET read=? WHERE key=? AND read IS NOT ?");
   const touch = db.prepare("UPDATE chats SET synced=? WHERE id=?");
   const now = Date.now();
   const ids = new Map();
@@ -44,8 +47,9 @@ export function importAll({ chats = [], people = [], messages = [] }) {
         id = upChat.get(m.chat, null, null, null).id;
         ids.set(m.chat, id);
       }
-      const n = insert.run(id, m.at, m.sender ?? null, m.senderId ?? null, m.mine ? 1 : 0, m.ctype ?? 0, m.text, m.meta ?? null, m.key).changes;
+      const n = insert.run(id, m.at, m.sender ?? null, m.senderId ?? null, m.mine ? 1 : 0, m.ctype ?? 0, m.text, m.meta ?? null, m.key, m.read ?? null).changes;
       added += Number(n);
+      if (!n && m.read != null) setRead.run(m.read, m.key, m.read);
       if (n) touch.run(now, id);
     }
     db.exec("COMMIT");
@@ -91,7 +95,7 @@ function safeMeta(s) {
 
 /** 新しい順に limit 件。before（message id）より前を返す。 */
 export function listMessages(chat, { before, limit = 50 } = {}) {
-  const cols = "id, at, sender, sender_id AS senderId, mine, ctype, text, meta, (SELECT avatar FROM people WHERE mid=messages.sender_id) AS avatar";
+  const cols = "id, at, sender, sender_id AS senderId, mine, ctype, text, meta, read, (SELECT avatar FROM people WHERE mid=messages.sender_id) AS avatar";
   const rows = before
     ? db
         .prepare(

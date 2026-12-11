@@ -366,6 +366,16 @@ export function send(chatName, text, importCurrent) {
   });
 }
 
+/** LINE でトークを開いて閉じ、既読を付ける。PC 版には既読だけを付ける手段が無いので、開くしかない。 */
+export function markRead(chatName, importCurrent) {
+  return exclusive("read", async () => {
+    await openByName(chatName);
+    await sleep(1000);
+    await leaveChat();
+    return { added: await importCurrent() };
+  });
+}
+
 /** 画像ファイルをトークに送る。クリップボードに画像を載せて入力欄に貼り付けて送る。 */
 export function sendImage(chatName, imagePath, importCurrent) {
   return exclusive("send", async () => {

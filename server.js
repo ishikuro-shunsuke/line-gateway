@@ -47,6 +47,7 @@ function chatOf(ref) {
 }
 const send = (ref, body) => line.send(chatOf(ref).name, body, importCurrent);
 const sync = () => line.sync(importCurrent);
+const markRead = (ref) => line.markRead(chatOf(ref).name, importCurrent);
 const sendImage = (ref, buf) => {
   if (!imageType(buf)) throw Error("JPEG・PNG・GIF・WebP の画像だけ送れる");
   const tmp = join(dir, "upload.img");
@@ -81,6 +82,7 @@ web.get("/api/chats", (req, res) => res.json(listChats()));
 web.get("/api/chats/:id/messages", (req, res) =>
   res.json(listMessages(id.parse(req.params.id), { before: req.query.before && id.parse(req.query.before), limit: limit.parse(req.query.limit) })),
 );
+web.post("/api/chats/:id/read", async (req, res) => res.json(await markRead(id.parse(req.params.id))));
 web.post("/api/chats/:id/messages", async (req, res) => res.json(await send(id.parse(req.params.id), text.parse(req.body.text))));
 // 画像添付の送信。本文は画像バイト列そのもの（image/*）
 web.post("/api/chats/:id/image", express.raw({ type: "image/*", limit: "20mb" }), async (req, res) => {
