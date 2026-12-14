@@ -297,6 +297,9 @@ export function sync(importCurrent) {
     const fresh = !(await running());
     await start(); // 止まっていればメイン画面まで起動する → サーバに接続して新着をローカル DB に取り込む
     if (fresh) await sleep(syncWait);
+    // Wine の LINE は実際の入力がしばらく無いと新着を受け取らなくなる（windowfocus では起きない）。
+    // トーク一覧のタブを押して起こす。追いついた分は次の同期で入る
+    else await openChats();
     const added = await importCurrent();
     status.lastSync = Date.now();
     return { added };

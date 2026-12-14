@@ -83,19 +83,27 @@ export function decrypt(edbPath, keyHex) {
       const s1 = be32(wb, 16), s2 = be32(wb, 20);
       const frameSz = 24 + PS;
       const nf = Math.floor((wb.length - 32) / frameSz);
+      // コミット済みのフレームだけ当てる（LINE が書いている途中のトランザクションは捨てる）
+      let pending = [];
       for (let i = 0; i < nf; i++) {
         const fr = wb.subarray(32 + i * frameSz);
         const pg = be32(fr, 0);
-        if (be32(fr, 8) !== s1 || be32(fr, 12) !== s2 || pg < 1) continue; // 古い/無効フレーム
-        const page = Buffer.from(fr.subarray(24, 24 + PS));
-        decryptPage(key, pg, page, PS);
-        if (pg > maxpage) {
-          const grown = Buffer.alloc(pg * PS);
-          out.copy(grown);
-          out = grown;
-          maxpage = pg;
+        if (be32(fr, 8) !== s1 || be32(fr, 12) !== s2 || pg < 1) break; // ここから先は古い/無効フレーム
+        pending.push(fr);
+        if (be32(fr, 4) === 0) continue; // コミットフレームでない
+        for (const f of pending) {
+          const p = be32(f, 0);
+          const page = Buffer.from(f.subarray(24, 24 + PS));
+          decryptPage(key, p, page, PS);
+          if (p > maxpage) {
+            const grown = Buffer.alloc(p * PS);
+            out.copy(grown);
+            out = grown;
+            maxpage = p;
+          }
+          page.copy(out, (p - 1) * PS);
         }
-        page.copy(out, (pg - 1) * PS);
+        pending = [];
       }
     }
   }

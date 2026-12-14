@@ -40,7 +40,7 @@ export function importAll({ chats = [], people = [], messages = [] }) {
   const unreadOf = db.prepare("SELECT unread FROM chats WHERE name=?");
   const now = Date.now();
   const ids = new Map();
-  let added = 0, changed = 0;
+  let added = 0, changed = 0, oldest = null;
   db.exec("BEGIN");
   try {
     for (const c of chats) {
@@ -56,6 +56,7 @@ export function importAll({ chats = [], people = [], messages = [] }) {
       }
       const n = insert.run(id, m.at, m.sender ?? null, m.senderId ?? null, m.mine ? 1 : 0, m.ctype ?? 0, m.text, m.meta ?? null, m.key, m.read ?? null).changes;
       added += Number(n);
+      if (n && !m.mine && (!oldest || m.at < oldest)) oldest = m.at;
       if (!n && m.read != null) changed += Number(setRead.run(m.read, m.key, m.read).changes);
       if (n) touch.run(now, id);
     }
@@ -65,6 +66,8 @@ export function importAll({ chats = [], people = [], messages = [] }) {
     throw e;
   }
   if (added || changed) lastChange = now;
+  // 届いてから取り込むまでの遅れを残す（LINE 側が受け取っていなかったのか、取り込みが遅れたのかを後で見分ける）
+  if (oldest) console.log(`import: +${added}, oldest new incoming ${oldest} (${Math.round((now - new Date(oldest)) / 60000)} min ago)`);
   return added;
 }
 
