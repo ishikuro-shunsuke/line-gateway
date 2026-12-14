@@ -125,8 +125,25 @@ function render(rows, group, into) {
   return out;
 }
 
+// 未読が増えたトークをデスクトップ通知する（画面を開いている間だけ）。見ているトークは出さない
+let prevUnread;
+function notifyNew(chats) {
+  if (prevUnread && window.Notification?.permission === "granted")
+    for (const c of chats) {
+      if (!(c.unread > (prevUnread.get(c.id) ?? 0)) || (document.hasFocus() && current?.id === c.id)) continue;
+      const n = new Notification(c.name, { body: c.lastText ?? "", icon: `/api/avatar/chat/${c.id}`, tag: "c" + c.id });
+      n.onclick = () => { focus(); location.hash = "c" + c.id; n.close(); };
+    }
+  prevUnread = new Map(chats.map((c) => [c.id, c.unread ?? 0]));
+}
+if (window.Notification?.permission === "default") {
+  $("#notify").hidden = false;
+  $("#notify").onclick = () => Notification.requestPermission().then(() => ($("#notify").hidden = true));
+}
+
 async function loadChats() {
   const chats = await api("/api/chats");
+  notifyNew(chats);
   $("#chats").replaceChildren(
     ...chats.map((c) => {
       const b = el("button", { className: c.id === current?.id ? "active" : "" },
