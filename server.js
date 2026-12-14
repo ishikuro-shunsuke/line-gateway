@@ -6,7 +6,7 @@ import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { dir, listChats, chatById, listMessages, avatarOf, messageById } from "./store.js";
+import { dir, listChats, chatById, listMessages, avatarOf, messageById, lastChange } from "./store.js";
 import * as line from "./line.js";
 import { importCurrent } from "./edb.js";
 import { fetchMedia, imageBytes, imageType, fetchOgp, safeFetch } from "./obs.js";
@@ -77,7 +77,7 @@ web.use((req, res, next) => {
   next();
 });
 web.use(express.json({ limit: "64kb" }));
-web.get("/api/status", async (req, res) => res.json({ ...line.status, running: await line.running() }));
+web.get("/api/status", async (req, res) => res.json({ ...line.status, lastChange, running: await line.running() }));
 web.get("/api/chats", (req, res) => res.json(listChats()));
 web.get("/api/chats/:id/messages", (req, res) =>
   res.json(listMessages(id.parse(req.params.id), { before: req.query.before && id.parse(req.query.before), limit: limit.parse(req.query.limit) })),
@@ -246,7 +246,7 @@ publicApi.post("/line/mcp", express.json({ limit: "30mb" }), async (req, res) =>
 publicApi.all("/line/mcp", (req, res) => res.sendStatus(405));
 publicApi.listen(Number(process.env.LINE_MCP_PORT || 8794), listenHost);
 
-const minutes = Number(process.env.LINE_SYNC_MINUTES || 15);
+const minutes = Number(process.env.LINE_SYNC_MINUTES || 1);
 async function poll() {
   try {
     await sync();

@@ -20,6 +20,9 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name='unread'").
 // 自分のメッセージを読んだ相手の数（1:1 は 0/1）。同期のたびに更新する
 if (!db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name='read'").get()) db.exec("ALTER TABLE messages ADD COLUMN read INTEGER");
 
+/** 最後に取り込みで何か変わった（新着・既読数・未読数）時刻。画面はこれが変わったら読み直す */
+export let lastChange = null;
+
 /** 取り込み。{chats:[{name,avatar,kind,unread}], people:[{mid,name,avatar}], messages:[{chat,at,sender,senderId,mine,ctype,text,meta,key,read}]}。増えたメッセージ数を返す。 */
 export function importAll({ chats = [], people = [], messages = [] }) {
   // null で既存の avatar/kind/name を上書きしない（メッセージ経由の暗黙作成で消さないため）
@@ -34,12 +37,16 @@ export function importAll({ chats = [], people = [], messages = [] }) {
   );
   const setRead = db.prepare("UPDATE messages SET read=? WHERE key=? AND read IS NOT ?");
   const touch = db.prepare("UPDATE chats SET synced=? WHERE id=?");
+  const unreadOf = db.prepare("SELECT unread FROM chats WHERE name=?");
   const now = Date.now();
   const ids = new Map();
-  let added = 0;
+  let added = 0, changed = 0;
   db.exec("BEGIN");
   try {
-    for (const c of chats) ids.set(c.name, upChat.get(c.name, c.avatar ?? null, c.kind ?? null, c.unread ?? null).id);
+    for (const c of chats) {
+      if (c.unread != null && unreadOf.get(c.name)?.unread !== c.unread) changed++;
+      ids.set(c.name, upChat.get(c.name, c.avatar ?? null, c.kind ?? null, c.unread ?? null).id);
+    }
     for (const p of people) upPerson.run(p.mid, p.name ?? null, p.avatar ?? null);
     for (const m of messages) {
       let id = ids.get(m.chat);
@@ -49,7 +56,7 @@ export function importAll({ chats = [], people = [], messages = [] }) {
       }
       const n = insert.run(id, m.at, m.sender ?? null, m.senderId ?? null, m.mine ? 1 : 0, m.ctype ?? 0, m.text, m.meta ?? null, m.key, m.read ?? null).changes;
       added += Number(n);
-      if (!n && m.read != null) setRead.run(m.read, m.key, m.read);
+      if (!n && m.read != null) changed += Number(setRead.run(m.read, m.key, m.read).changes);
       if (n) touch.run(now, id);
     }
     db.exec("COMMIT");
@@ -57,6 +64,7 @@ export function importAll({ chats = [], people = [], messages = [] }) {
     db.exec("ROLLBACK");
     throw e;
   }
+  if (added || changed) lastChange = now;
   return added;
 }
 

@@ -139,6 +139,7 @@ async function loadChats() {
       return b;
     }),
   );
+  return chats;
 }
 
 async function openChat(c) {
@@ -173,6 +174,7 @@ async function openChat(c) {
     sendButton);
   $("#chat").replaceChildren(el("h2", { textContent: c.name }), more, list, form);
   const reload = async () => { list.replaceChildren(); await page(); list.lastElementChild?.scrollIntoView(); };
+  reloadCurrent = reload;
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     if (!file) return;
@@ -212,8 +214,17 @@ async function openFromHash() {
 }
 addEventListener("hashchange", openFromHash);
 
+// 取り込みで新着・既読・未読が変わったら一覧と開いているトークを読み直す（開きっぱなしの画面にも新着を出す）
+let seenSync, reloadCurrent;
 async function refreshStatus() {
   const s = await api("/api/status");
+  if (seenSync !== undefined && s.lastChange !== seenSync) {
+    const chats = await loadChats();
+    const c = chats.find((x) => x.id === current?.id);
+    if (c?.unread) api(`/api/chats/${c.id}/read`, {}).then(loadChats, () => {});
+    reloadCurrent?.();
+  }
+  seenSync = s.lastChange;
   $("#status").textContent = [
     s.running ? "LINE 起動中" : "LINE 停止中",
     s.busy && `${s.busy} 中…`,
