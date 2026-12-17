@@ -343,16 +343,20 @@ export function send(chatName, text, importCurrent) {
   text = text.replaceAll("\u00a0", " ");
   return exclusive("send", async () => {
     await openByName(chatName);
-    await setClipboard(text);
-    await click(800, 710);
-    await x("key", "ctrl+a", "ctrl+v");
-    await sleep(500);
-    // 入力欄の中身を読み直し、本文と一致したときだけ送る
-    await setClipboard("");
-    await x("key", "ctrl+a", "ctrl+c");
-    await sleep(300);
-    // 読み直すと改行が \r\r\n になるので \r は比べない
-    const typed = (await getClipboard()).replaceAll("\r", "");
+    // 入力欄の中身を読み直し、本文と一致したときだけ送る。
+    // 開いた直後は貼り付けが効かず空のことがあるので、空なら貼り直す（空でなく違うときは送らない）
+    let typed = "";
+    for (let i = 0; i < 3 && !typed; i++) {
+      await setClipboard(text);
+      await click(800, 710);
+      await x("key", "ctrl+a", "ctrl+v");
+      await sleep(500 + i * 500);
+      await setClipboard("");
+      await x("key", "ctrl+a", "ctrl+c");
+      await sleep(300);
+      // 読み直すと改行が \r\r\n になるので \r は比べない
+      typed = (await getClipboard()).replaceAll("\r", "");
+    }
     await assertAlive();
     if (typed !== text.replaceAll("\r", "")) {
       await x("key", "ctrl+a", "Delete");
