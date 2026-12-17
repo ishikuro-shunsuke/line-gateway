@@ -40,6 +40,26 @@
       "name": "winmm.dll",
       "url": "https://msdl.microsoft.com/download/symbols/winmm.dll/4CA1616E36000/winmm.dll",
       "sha256": "7aa646b2bd1f2d8714225d303bb1a38bb2b2faef62285a52eea567485ca6960b"
+    },
+    {
+      "name": "wtsapi32.dll",
+      "url": "https://msdl.microsoft.com/download/symbols/wtsapi32.dll/DB146F3E29000/wtsapi32.dll",
+      "sha256": "f824638288192b6182e6011cd5d35a043ecee16326ff64a9352cbc6355812912"
+    },
+    {
+      "name": "bcrypt.dll",
+      "url": "https://msdl.microsoft.com/download/symbols/bcrypt.dll/53D2C2AC2a000/bcrypt.dll",
+      "sha256": "638ec208fb1d03a22c4e9c7eab077354ddee9322b8cf8b92a3b4eb40da974949"
+    },
+    {
+      "name": "dbghelp.dll",
+      "url": "https://msdl.microsoft.com/download/symbols/dbghelp.dll/74B6B8A924c000/dbghelp.dll",
+      "sha256": "547a1a6b57ca6c3d77bf8a1ab1096377c11e7c35d28622463729daf28841e578"
+    },
+    {
+      "name": "wintrust.dll",
+      "url": "https://msdl.microsoft.com/download/symbols/wintrust.dll/C838EC9A83000/wintrust.dll",
+      "sha256": "2de26b4c20680ae57e0e723b27e70bfeb9cb3d33f8e79e88a0b51a7e19a5a1c8"
     }
   ],
   "msdelta": {
