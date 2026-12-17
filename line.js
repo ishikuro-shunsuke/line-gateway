@@ -339,6 +339,8 @@ async function openByName(chatName) {
 
 /** 名前で検索したトークに text を送る。送信後に DB から取り込む。 */
 export function send(chatName, text, importCurrent) {
+  // LINE の入力欄は NBSP（U+A0、Mac の絵文字入力などで入る）を普通の空白にするので、先にそろえる
+  text = text.replaceAll("\u00a0", " ");
   return exclusive("send", async () => {
     await openByName(chatName);
     await setClipboard(text);
