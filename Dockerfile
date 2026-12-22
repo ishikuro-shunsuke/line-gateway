@@ -18,5 +18,7 @@ COPY --from=scanbuild /usr/local/bin/edb-scan /usr/local/bin/edb-scan
 COPY compat/wclip.c /tmp/wclip.c
 RUN x86_64-w64-mingw32-gcc -Os -s -Wall -o /usr/local/lib/wclip.exe /tmp/wclip.c && rm /tmp/wclip.c
 COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
+# 受け取った PDF のテキストを MCP で返す（pdftotext）。Wine の層を作り直さないよう別の層にする
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -u 1000 line
 USER line

@@ -124,6 +124,7 @@ const mediaType = (b, media) => {
   if (b[0] === 0x89 && b[1] === 0x50) return "image/png";
   if (b[0] === 0x47 && b[1] === 0x49) return "image/gif";
   if (b.subarray(4, 8).toString() === "ftyp") return "video/mp4";
+  if (b.subarray(0, 5).toString() === "%PDF-") return "application/pdf";
   return media === "image" ? "image/jpeg" : media === "video" ? "video/mp4" : "application/octet-stream";
 };
 /** 受信メディアを取得（キャッシュ）する。取れるメディアが無ければ null。 */
@@ -220,7 +221,7 @@ publicApi.post("/line/mcp", express.json({ limit: "30mb" }), async (req, res) =>
     "get_media",
     {
       description:
-        "Get the media of a message whose meta has hasMedia. Images come back as an image plus a link; show the link to the user. Videos and files come back as a link to this gateway's web UI, which the user can open on their own devices",
+        "Get the media of a message whose meta has hasMedia. Images come back as an image plus a link; show the link to the user. Files (PDF, Office, etc.) come back as an embedded resource with the file itself (up to 10 MB), plus the extracted text for PDFs. Videos come back as a link to this gateway's web UI, which the user can open on their own devices",
       inputSchema: { message_id: id },
     },
     async ({ message_id }) => {
@@ -235,7 +236,20 @@ publicApi.post("/line/mcp", express.json({ limit: "30mb" }), async (req, res) =>
       }
       const { media, name, duration } = r.meta;
       const info = { media, type: r.type, name, bytes: r.buf.length, duration, url };
-      return { content: [{ type: "text", text: JSON.stringify(info) }] };
+      const content = [{ type: "text", text: JSON.stringify(info) }];
+      if (media !== "file") return { content };
+      // ファイルは中身も返す（10 MB まで）。PDF は読めるように本文のテキストも付ける
+      if (r.buf.length <= 10 << 20)
+        content.push({ type: "resource", resource: { uri: url, mimeType: r.type, blob: r.buf.toString("base64") } });
+      if (r.type === "application/pdf") {
+        try {
+          const text = execFileSync("pdftotext", ["-layout", "-", "-"], { input: r.buf, maxBuffer: 1 << 26 }).toString();
+          content.push({ type: "text", text: text.trim() ? text.slice(0, 200_000) : "（PDF にテキストが無い。画像だけの PDF かもしれない）" });
+        } catch (e) {
+          content.push({ type: "text", text: "PDF のテキストを取り出せなかった: " + e.message });
+        }
+      }
+      return { content };
     },
   );
   const t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
