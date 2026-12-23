@@ -315,15 +315,16 @@ async function assertAlive() {
 
 /** 名前で検索してトークを開き、取り違え防止にトーク名を照合する。合わなければ投げる。 */
 async function openByName(chatName) {
-  await start();
-  await openChats();
-  // 貼り付けが効かずに絞り込み前の先頭を開いたことがあるので、検索欄を読み直して合うまで貼り直す
+  // 貼り付けが効かずに絞り込み前の先頭を開いたことがあるので、検索欄を読み直して合うまで貼り直す。
+  // メイン画面がトレイに入っている・フォーカスを取られていると毎回空になるので、貼り直す前に start() で出し直す
   let typed;
   for (let i = 0; i < 3 && typed !== chatName; i++) {
+    await start();
+    await openChats();
     await setClipboard(chatName);
     await click(200, 82);
     await x("key", "ctrl+a", "ctrl+v");
-    await sleep(500);
+    await sleep(500 + i * 500);
     await setClipboard("");
     await x("key", "ctrl+a", "ctrl+c");
     await sleep(300);
